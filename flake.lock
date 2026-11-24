@@ -34,31 +34,10 @@
         "type": "github"
       }
     },
-    "ocaml-overlays": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1793246154,
-        "narHash": "sha256-PvX2mNTTPi5+Msqwz1GZmdThGNjPtpiDV4VpTezUVPI=",
-        "owner": "nix-ocaml",
-        "repo": "nix-overlays",
-        "rev": "9e31541ff3a0825dcabda49012eac8923ba68cdb",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-ocaml",
-        "repo": "nix-overlays",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
         "flake-utils": "flake-utils",
-        "nixpkgs": "nixpkgs",
-        "ocaml-overlays": "ocaml-overlays"
+        "nixpkgs": "nixpkgs"
       }
     },
     "systems": {

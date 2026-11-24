@@ -4,8 +4,6 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    ocaml-overlays.url = "github:nix-ocaml/nix-overlays";
-    ocaml-overlays.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =
@@ -13,17 +11,11 @@
       self,
       flake-utils,
       nixpkgs,
-      ocaml-overlays,
     }:
     flake-utils.lib.eachDefaultSystem (
       system:
       let
-        pkgs = import nixpkgs {
-          inherit system;
-          overlays = [
-            ocaml-overlays.overlays.default
-          ];
-        };
+        pkgs = import nixpkgs { inherit system; };
         ocamlPackages = pkgs.ocaml-ng.ocamlPackages_5_5;
       in
       with pkgs;
