@@ -2,7 +2,7 @@ open! Core
 open! Async
 open! Import
 open (Caqti.Template.Row_type : Caqti.Template.Row_type.STD)
-open Caqti_request.Infix
+open Caqti.Template.Request_type.Infix
 
 type t = Caqti_async.connection
 
@@ -11,7 +11,7 @@ type t = Caqti_async.connection
 let convert_error =
   Deferred.Result.map_error ~f:(function
     | `Unsupported -> Error.of_string "Unsupported operation"
-    | #Caqti_error.t as e -> e |> Caqti_error.show |> Error.of_string)
+    | #Caqti.Error.t as e -> e |> Caqti.Error.show |> Error.of_string)
 ;;
 
 let with_txn ((module Conn) : t) ~f =
@@ -26,11 +26,19 @@ let with_txn ((module Conn) : t) ~f =
      | Error rollback_error -> Error (Error.of_list [ error; rollback_error ]))
 ;;
 
+(* TODO: Only support Sqlite, and error otherwise? *)
+let q sql _dialect = Caqti.Template.Query.parse sql
+
 module Migrate = struct
-  let get_user_version = (unit ->! int) "PRAGMA user_version"
+  let get_user_version =
+    Caqti.Template.Request.create Direct (unit -->! int) (q "PRAGMA user_version")
+  ;;
 
   let set_user_version n =
-    (unit ->. unit) ~oneshot:true (sprintf "PRAGMA user_version = %d" n)
+    Caqti.Template.Request.create
+      Direct
+      (unit -->. unit)
+      (q (sprintf "PRAGMA user_version = %d" n))
   ;;
 
   let disable_foreign_keys = "PRAGMA foreign_keys = OFF"
@@ -243,11 +251,14 @@ ALTER TABLE videos
     let all = [ drop_videos_all_view; add_saved_column ]
   end
 
-  let vacuum = (unit ->. unit) "VACUUM"
+  let vacuum = Caqti.Template.Request.create Direct (unit -->. unit) (q "VACUUM")
 
   let migrations =
     [| V1.all; V2.all; V3.all; V4.all; V5.all |]
-    |> Array.map ~f:(List.map ~f:((unit ->. unit) ~oneshot:true))
+    |> Array.map
+         ~f:
+           (List.map ~f:(fun sql ->
+              Caqti.Template.Request.create Direct (unit -->. unit) (q sql)))
   ;;
 
   let desired_user_version = Array.length migrations
@@ -316,11 +327,15 @@ ALTER TABLE videos
 end
 
 let exec_oneshot ((module Conn) : t) sql =
-  Conn.exec ((unit ->. unit) ~oneshot:true sql) () |> convert_error
+  Conn.exec (Caqti.Template.Request.create Direct (unit -->. unit) sql) ()
+  |> convert_error
 ;;
 
 let find_and_check ((module Conn) : t) type_ test ?here ?message ?equal ~expect sql =
-  let%bind actual = Conn.find ((unit ->! type_) ~oneshot:true sql) () |> convert_error in
+  let%bind actual =
+    Conn.find (Caqti.Template.Request.create Direct (unit -->! type_) sql) ()
+    |> convert_error
+  in
   test ?here ?message ?equal ~expect actual;
   return ()
 ;;
@@ -335,7 +350,7 @@ let register_regexp_user_function db =
 
 let setup_connection ((module Conn) as db : t) =
   (* Enable enforcement of foreign key constraints *)
-  let%bind () = exec_oneshot db "PRAGMA foreign_keys = ON" in
+  let%bind () = exec_oneshot db (q "PRAGMA foreign_keys = ON") in
   (* Set journal mode to write-ahead logging *)
   let%bind () =
     find_and_check
@@ -344,7 +359,7 @@ let setup_connection ((module Conn) as db : t) =
       [%test_result: String.Caseless.t]
       ~here:[ [%here] ]
       ~expect:"WAL"
-      "PRAGMA journal_mode = WAL"
+      (q "PRAGMA journal_mode = WAL")
   in
   let%bind () = Migrate.ensure_up_to_date db ~retries:3 in
   let%bind () =
@@ -374,7 +389,7 @@ let with_file dbpath ~f =
   let (module Conn) = db in
   let%bind.Deferred result = f db in
   let%bind () =
-    if Result.is_ok result then exec_oneshot db "PRAGMA optimize" else return ()
+    if Result.is_ok result then exec_oneshot db (q "PRAGMA optimize") else return ()
   in
   let%bind () = Conn.disconnect () |> Deferred.ok in
   Deferred.return result
@@ -387,18 +402,24 @@ let with_file_and_txn dbpath ~f =
 ;;
 
 let select_count_total_videos =
-  (unit ->! int)
-    {|
+  Caqti.Template.Request.create
+    Static
+    (unit -->! int)
+    (q
+       {|
 SELECT COUNT(*) FROM videos
-|}
+|})
 ;;
 
 let select_count_watched_videos =
-  (unit ->! int)
-    {|
+  Caqti.Template.Request.create
+    Static
+    (unit -->! int)
+    (q
+       {|
 SELECT COUNT(*) FROM videos
 WHERE watched
-|}
+|})
 ;;
 
 let video_stats ((module Conn) : t) =
@@ -412,19 +433,25 @@ let video_stats ((module Conn) : t) =
 ;;
 
 let mark_watched =
-  (t2 bool Db_type.video_id ->. unit)
-    {|
+  Caqti.Template.Request.create
+    Static
+    (t2 bool Db_type.video_id -->. unit)
+    (q
+       {|
 UPDATE videos SET watched = ?
 WHERE id = ?
-|}
+|})
 ;;
 
 let mark_saved =
-  (t2 bool Db_type.video_id ->. unit)
-    {|
+  Caqti.Template.Request.create
+    Static
+    (t2 bool Db_type.video_id -->. unit)
+    (q
+       {|
 UPDATE videos SET saved = ?
 WHERE id = ?
-|}
+|})
 ;;
 
 let add_channel ~overwrite =
@@ -444,7 +471,7 @@ DO UPDATE SET title = excluded.title
 |}
        else "")
   in
-  (t2 string string ->. unit) sql
+  Caqti.Template.Request.create Static (t2 string string -->. unit) (q sql)
 ;;
 
 let add_channel_overwrite = add_channel ~overwrite:true
@@ -471,9 +498,11 @@ DO UPDATE SET title = excluded.title,
 |}
        else "")
   in
-  (t5 Db_type.video_id string string (option Db_type.time_ns) (option Db_type.span_ns)
-   ->. unit)
-    sql
+  Caqti.Template.Request.create
+    Static
+    (t5 Db_type.video_id string string (option Db_type.time_ns) (option Db_type.span_ns)
+     -->. unit)
+    (q sql)
 ;;
 
 let add_video_overwrite = add_video ~overwrite:true
@@ -500,14 +529,17 @@ let add_video ((module Conn) : t) (video_info : Video_info.t) ~overwrite =
 ;;
 
 let select_video_by_id =
-  (Db_type.video_id ->? t3 Db_type.video_info bool bool)
-    {|
+  Caqti.Template.Request.create
+    Static
+    (Db_type.video_id -->? t3 Db_type.video_info bool bool)
+    (q
+       {|
 SELECT channels.id, channels.title, videos.id, videos.title, videos.published_at, videos.duration, videos.watched, videos.saved
 FROM videos
   JOIN channels
     ON videos.channel_id = channels.id
 WHERE videos.id = ?
-|}
+|})
 ;;
 
 let get ((module Conn) : t) video_id =
@@ -552,8 +584,11 @@ let mark_saved ((module Conn) : t) video_id saved =
 ;;
 
 let get_videos =
-  (Filter.t ->* t3 Db_type.video_info bool bool)
-    {|
+  Caqti.Template.Request.create
+    Static
+    (Filter.t -->* t3 Db_type.video_info bool bool)
+    (q
+       {|
 SELECT channels.id AS channel_id
      , channels.title AS channel_title
      , videos.id AS video_id
@@ -571,7 +606,7 @@ WHERE ($1 IS NULL OR channel_id = $1)
   AND ($4 IS NULL OR video_title REGEXP $4)
   AND ($5 IS NULL OR watched IS TRUE = $5 IS TRUE)
   AND ($6 IS NULL OR saved IS TRUE = $6 IS TRUE)
-|}
+|})
 ;;
 
 let get_videos ((module Conn) : t) filter =
@@ -586,10 +621,13 @@ let get_videos ((module Conn) : t) filter =
 ;;
 
 let remove_video =
-  (Db_type.video_id ->. unit)
-    {|
+  Caqti.Template.Request.create
+    Static
+    (Db_type.video_id -->. unit)
+    (q
+       {|
 DELETE FROM videos WHERE id = ?
-|}
+|})
 ;;
 
 let strict_remove ((module Conn) : t) video_id =

@@ -3,8 +3,6 @@
  (libraries
   async
   async_interactive
-  ;; TODO Migrate to Caqti v3 API
-  caqti.classic
   caqti-async
   caqti-driver-sqlite3
   cohttp-async
