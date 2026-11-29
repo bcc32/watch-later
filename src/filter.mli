@@ -9,4 +9,4 @@ val empty : t
 val unwatched : t
 val param : t Command.Param.t
 val is_empty : t -> bool
-val t : t Caqti_type.t
+val t : t Caqti.Template.Row_type.t

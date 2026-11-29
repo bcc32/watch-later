@@ -1,8 +1,6 @@
 open! Core
 open! Async
 open! Import
-module Caqti_type = Db_type
-open Caqti_type.Std
 
 type t =
   { channel_id : string option
@@ -63,15 +61,15 @@ let param =
   { channel_id; channel_title; video_id; video_title; watched; saved }
 ;;
 
-let t : t Caqti_type.t =
-  let f = Caqti_type.Record.step in
-  Fields.make_creator
-    Caqti_type.Record.init
-    ~channel_id:(f (option string))
-    ~channel_title:(f (option string))
-    ~video_id:(f (option Caqti_type.Std.video_id))
-    ~video_title:(f (option string))
-    ~watched:(f (option bool))
-    ~saved:(f (option bool))
-  |> Caqti_type.Record.finish
+let t : t Caqti.Template.Row_type.t =
+  let open Caqti.Template.Row_type in
+  product (fun channel_id channel_title video_id video_title watched saved ->
+    Ok { channel_id; channel_title; video_id; video_title; watched; saved })
+  @@ proj (option string) channel_id
+  @@ proj (option string) channel_title
+  @@ proj (option Db_type.video_id) video_id
+  @@ proj (option string) video_title
+  @@ proj (option bool) watched
+  @@ proj (option bool) saved
+  @@ proj_end
 ;;

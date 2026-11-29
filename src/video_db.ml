@@ -1,8 +1,7 @@
 open! Core
 open! Async
 open! Import
-module Caqti_type = Db_type
-open Caqti_type.Std
+open (Caqti.Template.Row_type : Caqti.Template.Row_type.STD)
 open Caqti_request.Infix
 
 type t = Caqti_async.connection
@@ -413,7 +412,7 @@ let video_stats ((module Conn) : t) =
 ;;
 
 let mark_watched =
-  (t2 bool video_id ->. unit)
+  (t2 bool Db_type.video_id ->. unit)
     {|
 UPDATE videos SET watched = ?
 WHERE id = ?
@@ -421,7 +420,7 @@ WHERE id = ?
 ;;
 
 let mark_saved =
-  (t2 bool video_id ->. unit)
+  (t2 bool Db_type.video_id ->. unit)
     {|
 UPDATE videos SET saved = ?
 WHERE id = ?
@@ -472,7 +471,9 @@ DO UPDATE SET title = excluded.title,
 |}
        else "")
   in
-  (t5 video_id string string (option time_ns) (option span_ns) ->. unit) sql
+  (t5 Db_type.video_id string string (option Db_type.time_ns) (option Db_type.span_ns)
+   ->. unit)
+    sql
 ;;
 
 let add_video_overwrite = add_video ~overwrite:true
@@ -499,7 +500,7 @@ let add_video ((module Conn) : t) (video_info : Video_info.t) ~overwrite =
 ;;
 
 let select_video_by_id =
-  (video_id ->? t3 video_info bool bool)
+  (Db_type.video_id ->? t3 Db_type.video_info bool bool)
     {|
 SELECT channels.id, channels.title, videos.id, videos.title, videos.published_at, videos.duration, videos.watched, videos.saved
 FROM videos
@@ -551,7 +552,7 @@ let mark_saved ((module Conn) : t) video_id saved =
 ;;
 
 let get_videos =
-  (Filter.t ->* t3 video_info bool bool)
+  (Filter.t ->* t3 Db_type.video_info bool bool)
     {|
 SELECT channels.id AS channel_id
      , channels.title AS channel_title
@@ -585,7 +586,7 @@ let get_videos ((module Conn) : t) filter =
 ;;
 
 let remove_video =
-  (video_id ->. unit)
+  (Db_type.video_id ->. unit)
     {|
 DELETE FROM videos WHERE id = ?
 |}
